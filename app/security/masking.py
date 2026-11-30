@@ -13,26 +13,31 @@ PATTERNS = [
         "Basic [REDACTED]",
     ),
 
+    # JWT tokens
+    (
+        re.compile(
+            r"(?<![A-Za-z0-9_-])"
+            r"eyJ[A-Za-z0-9_-]+\."
+            r"[A-Za-z0-9_-]+\."
+            r"[A-Za-z0-9_-]+"
+            r"(?![A-Za-z0-9_-])"
+        ),
+        "[REDACTED_JWT]",
+    ),
+
     # Sensitive key-value pairs
     (
         re.compile(
             r"""(?i)\b(password|passwd|pwd|api[_-]?key|"""
             r"""access[_-]?token|refresh[_-]?token|auth[_-]?token|"""
             r"""client[_-]?secret|secret[_-]?key|secret|"""
-            r"""token|credential)\b(["']?\s*[:=]\s*["']?)([^\s,"';}]+)"""
+            r"""token|credential)\b(["']?\s*[:=]\s*["']?)"""
+            r"""(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|[^\s,"';}]+)"""
         ),
         r"\1\2[REDACTED]",
     ),
 
-    # JWT tokens
-    (
-        re.compile(
-            r"\beyJ[A-Za-z0-9_-]+\."
-            r"[A-Za-z0-9_-]+\."
-            r"[A-Za-z0-9_-]+\b"
-        ),
-        "[REDACTED_JWT]",
-    ),
+
 
     # Common provider tokens
     (
@@ -82,6 +87,7 @@ PATTERNS = [
 ]
 
 
+
 def mask_sensitive_data(text: str) -> str:
     """
     Mask common secrets and personal data.
@@ -91,8 +97,22 @@ def mask_sensitive_data(text: str) -> str:
         return text
 
     masked = text
+    placeholders = {}
 
-    for pattern, replacement in PATTERNS:
-        masked = pattern.sub(replacement, masked)
+    for index, (pattern, replacement) in enumerate(PATTERNS):
+        def replace_match(match):
+            # Jangan proses ulang placeholder yang sudah dibuat.
+            if any(key in match.group(0) for key in placeholders):
+                return match.group(0)
+
+            key = f"__MASKED_{index}_{len(placeholders)}__"
+            value = match.expand(replacement)
+            placeholders[key] = value
+            return key
+
+        masked = pattern.sub(replace_match, masked)
+
+    for key, value in placeholders.items():
+        masked = masked.replace(key, value)
 
     return masked
